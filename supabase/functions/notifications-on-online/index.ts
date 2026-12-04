@@ -1,3 +1,5 @@
+import { serveInternal } from '../_shared/serveInternal.ts';
+import { getSecretKey } from '../_shared/secretKey.ts';
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { JWT } from "npm:google-auth-library@9";
 import { TABLES } from "../_shared/constants.ts";
@@ -18,7 +20,7 @@ interface WebhookPayload {
     schema: "public";
 }
 
-Deno.serve(async (req) => {
+serveInternal(async (req) => {
     try {
         const payload: WebhookPayload = await req.json();
 
@@ -38,7 +40,7 @@ Deno.serve(async (req) => {
         );
 
         // 관리자용 Supabase 클라이언트 생성
-        const supabaseAdmin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+        const supabaseAdmin = createClient(Deno.env.get("SUPABASE_URL")!, getSecretKey());
 
         // 해당 프로 선수를 구독하는 모든 user_id 조회
         const { data: subscribers, error: subscriberError } = await supabaseAdmin

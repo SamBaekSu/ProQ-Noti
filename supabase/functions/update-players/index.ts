@@ -1,7 +1,8 @@
+import { serveInternal } from '../_shared/serveInternal.ts';
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { supabase } from "../_shared/supabaseClient.ts";
 import { TABLES } from "../_shared/constants.ts";
-import { Player } from "../_shared/types.ts";
+import type { Tables } from "../_shared/types.ts";
 
 const RIOT_API_KEY = Deno.env.get("RIOT_API_KEY");
 const SOLO_QUEUE_ID = 420;
@@ -65,10 +66,10 @@ async function fetchActiveGameStatus(puuid: string) {
 
     assertValidRiotAuth(res);
 
-    return res.status === 200;
+    return res.status === 200 ? true : res.status === 404 ? false : null;
 }
 
-Deno.serve(async () => {
+serveInternal(async () => {
     if (!RIOT_API_KEY) {
         console.error("❌ Riot API 키가 설정되지 않았습니다.");
         return new Response(JSON.stringify({ error: "Missing Riot API key" }), {
@@ -80,9 +81,9 @@ Deno.serve(async () => {
     const { data: players, error } = await supabase
         .from(TABLES.RIOT_ACCOUNTS)
         .select("*")
-        .order("last_checked_at", { ascending: true })
+        .order("last_checked_at", { ascending: true, nullsFirst: true })
         .limit(25)
-        .returns<Player[]>();
+        .returns<Tables<"riot_accounts">[]>();
 
     if (error || !players) {
         console.error("❌ 선수 데이터 가져오기 실패:", error);
@@ -98,30 +99,29 @@ Deno.serve(async () => {
         await delay(200);
 
         try {
+            let live: boolean | null = null;
+            try {
+                live = await fetchActiveGameStatus(puuid);
+            } catch (error) {
+                if (error instanceof RiotApiKeyError) throw error;
+            }
+            await delay(200);
             const latest = await fetchLatestSoloRankMatchId(
                 puuid,
                 last_match_id,
                 summoner_name
             );
 
-            let is_online: boolean;
-
-            // 스트리머 모드면 최신 매치 아이디와 저장된 매치 아이디가 다를 때 한 번 online으로 처리
-            if (streamer_mode) {
-                is_online = Boolean(
-                    last_match_id && latest && last_match_id !== latest
-                );
-            } else {
-                await delay(200);
-                is_online = await fetchActiveGameStatus(puuid);
-            }
-
-            const last_online = is_online ? new Date().toISOString() : player.last_online;
+            const newMatch = Boolean(last_match_id && latest && last_match_id !== latest);
+            const is_online = live === null ? player.is_online : live || newMatch;
+            const streamerMode = live === null ? streamer_mode : !live && (streamer_mode || newMatch);
+            const last_online = live !== null && is_online ? new Date().toISOString() : player.last_online;
 
             const { error: updateError } = await supabase
                 .from(TABLES.RIOT_ACCOUNTS)
                 .update({
                     is_online,
+                    streamer_mode: streamerMode,
                     last_online,
                     last_checked_at: new Date().toISOString(),
                     last_match_id: latest,
