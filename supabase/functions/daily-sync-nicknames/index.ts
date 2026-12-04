@@ -1,3 +1,4 @@
+import { serveInternal } from '../_shared/serveInternal.ts';
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { supabase } from "../_shared/supabaseClient.ts";
 import { TABLES } from "../_shared/constants.ts";
@@ -9,7 +10,7 @@ function delay(ms: number) {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-Deno.serve(async (req) => {
+serveInternal(async (req) => {
     const { data: players, error } = await supabase
         .from(TABLES.RIOT_ACCOUNTS)
         .select("*")
