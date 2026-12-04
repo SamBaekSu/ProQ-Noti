@@ -1,3 +1,5 @@
+import { serveInternal } from '../_shared/serveInternal.ts';
+import { getSecretKey } from '../_shared/secretKey.ts';
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { JWT } from "npm:google-auth-library@9";
 import { TABLES } from "../_shared/constants.ts";
@@ -28,7 +30,7 @@ const getAccessToken = async (clientEmail: string, privateKey: string): Promise<
     return tokens.token;
 };
 
-Deno.serve(async (req) => {
+serveInternal(async (req) => {
     try {
         // 1. 환경 변수 로드 및 검증
         const clientEmail = Deno.env.get("SERVICE_ACCOUNT_CLIENT_EMAIL");
@@ -45,7 +47,7 @@ Deno.serve(async (req) => {
         const payload: WebhookPayload = await req.json();
 
         // 3. 관리자용 Supabase 클라이언트 생성
-        const supabaseAdmin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+        const supabaseAdmin = createClient(Deno.env.get("SUPABASE_URL")!, getSecretKey());
 
         // 4. DB에서 FCM 토큰 조회
         const { data: tokenList } = await supabaseAdmin
